@@ -22,10 +22,23 @@ def clean_total(text):
 # Function to clean out repeated pattern like dates
 def clean_date(text):
 
-    match = re.search(r"\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b", text)
+    pattern = r"\b\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4}\b"
 
-    if match:
-        return match.group()
+    matches = re.finditer(pattern, text)
+
+    dates = [
+        re.sub(r"\s+", "", match.group())
+        for match in matches
+    ]
+
+    unique_dates = []
+
+    for date in dates:
+        if date not in unique_dates:
+            unique_dates.append(date)
+
+    if unique_dates:
+        return " ".join(unique_dates)
 
     return text
 

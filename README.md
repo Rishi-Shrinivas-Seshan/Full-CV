@@ -11,6 +11,7 @@ The model incorporates the layout information in the token representation itself
 
 ### 1. Data Preparation
 - Convert raw datasets into the folder structure expected by the pipeline
+- Run PaddleOCR on dataset images and convert its output into pipeline-ready annotations
 - Canonicalize dataset-specific schemas using adapters
 - Handle dataset-specific null, blank, and unused metadata during adapter canonicalization
 - Standardize (scaling, rounding, clipping, and conversion to integer coordinates)
@@ -102,9 +103,14 @@ layoutlm-ner-project/
 │   │   ├── sroie_config.py
 │   │   ├── funsd_config.py
 │   │
+│   ├── ocr/               # OCR engine integrations
+│   │   └── sroie_ocr.py
+│   │
+│   │
 │   ├── data_preparation/  # Dataset conversion scripts
 │   │   ├── convert_fatura_dataset.py
 │   │   ├── convert_sroie_dataset.py
+│   │   ├── convert_sroie_dataset_v2.py
 │   │   ├── convert_funsd_dataset.py
 │   │
 │   ├── formatters/            # Dataset-specific output formatting
@@ -168,10 +174,25 @@ python -m src.data_preparation.convert_fatura_dataset
 python -m src.data_preparation.convert_sroie_dataset
 ```
 
+or
+
+First run the PaddleOCR engine on the dataset images:
+
+```
+python src/ocr/sroie_ocr.py
+```
+
+Then convert the generated PaddleOCR annotations into the dataset format expected by the pipeline:
+
+```
+python src/data_preparation/convert_sroie_dataset_v2.py
+```
+
 ```
 python -m src.data_preparation.convert_funsd_dataset
 ```
 
+For end-to-end working of SROIE, i.e including the OCR extraction, run `sroie_ocr.py` first. It generates PaddleOCR annotations for the training and test images as JSON files under `dataset/train/ocr_annotations/` and `dataset/test/ocr_annotations/`. Then `convert_sroie_dataset_v2.py` uses those annotations and the SROIE entity files to generate the TSV files and copy the corresponding images into the expected dataset structure.
 
 This generates the required .tsv files and copies the corresponding images into the expected dataset structure.
 
@@ -222,7 +243,7 @@ Dataset conversion may preserve additional source-specific fields in the TSV. Th
 ### Data Preparation
 
 ```
-Raw Dataset → Dataset Conversion → Adapter → Canonical Dataset
+Raw Dataset → OCR (SROIE) → Dataset Conversion → Adapter → Canonical Dataset
 ```
 
 ### Training Flow
@@ -325,7 +346,8 @@ The final output structure is based on dataset-specific formatter modules.
 
 ## Limitations
 
-- Requires OCR output (tokens + bounding boxes)  
+- Requires OCR output (tokens + bounding boxes)
+- OCR integration is currently available for SROIE through PaddleOCR; other datasets must provide OCR tokens and bounding boxes  
 - Currently supports `.tsv` format only  
 - No built-in OCR pipeline 
 - Performance depends on OCR quality and annotation consistency  
@@ -335,8 +357,8 @@ The final output structure is based on dataset-specific formatter modules.
 
 ## Future Work
 
-### Integrate OCR
-- Extract the text fields and their bounding boxes directly from images.
+### Extend OCR integration
+- Extend OCR support to datasets beyond SROIE.
 
 ### Improved chunking strategies
 - Sliding window enhances better boundary context handling, when an entity gets split across chunks.

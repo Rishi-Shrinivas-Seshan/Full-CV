@@ -1,5 +1,5 @@
 import os
-from adapters.funsd_adapter import load_funsd_document
+from adapters.sroie_adapter import load_sroie_document
 from preprocess import process_document
 from transformers import LayoutLMTokenizer
 from dataset import LayoutLMDataset
@@ -10,7 +10,7 @@ from chunking import split_data_into_chunks
 from transformers import DataCollatorForTokenClassification
 from functools import partial
 from metrics import compute_metrics
-from configs.funsd_config import entity_labels, label2id, id2label
+from configs.sroie_config import entity_labels, label2id, id2label
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -40,7 +40,7 @@ for tsv_file in os.listdir(TRAIN_TSV_DIR):
             print(f"Image for {tsv_file} not found.")
             continue
 
-        df = load_funsd_document(tsv_path, include_labels=True)
+        df = load_sroie_document(tsv_path, include_labels=True)
         document = process_document(df, tsv_path, image_path, tokenizer, label2id)
         all_documents.append(document)
 

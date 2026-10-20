@@ -6,11 +6,11 @@ from transformers import LayoutLMForTokenClassification, LayoutLMTokenizer, Trai
 import json
 import csv
 from dataset import LayoutLMDataset
-from adapters.funsd_adapter import load_funsd_document
+from adapters.sroie_adapter import load_sroie_document
 from preprocess import process_document
 from chunking import split_data_into_chunks
-from configs.funsd_config import id2label
-from formatters.funsd_formatter import format_funsd_entities
+from configs.sroie_config import id2label
+from formatters.sroie_formatter import format_sroie_entities
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -40,7 +40,7 @@ def load_test_documents(tsv_dir, image_dir):
                 print(f"Image for {tsv_file} not found.")
                 continue
 
-            df = load_funsd_document(tsv_path, include_labels=False)
+            df = load_sroie_document(tsv_path, include_labels=False)
             document = process_document(df, tsv_path, image_path, tokenizer=tokenizer, label2id=None)
             documents.append(document)
 
@@ -118,7 +118,7 @@ def validate_predictions(output, tsv_dir):
 
         tsv_path = os.path.join(tsv_dir, tsv_file)
 
-        df = load_funsd_document(tsv_path, include_labels=False)
+        df = load_sroie_document(tsv_path, include_labels=False)
 
         preds = pred_map.get(doc_id)
 
@@ -153,6 +153,6 @@ if __name__ == "__main__":
     print("\nSample Predictions:")
     print(json.dumps(output[:1], indent=2))
 
-    format_funsd_entities(documents, output)
+    format_sroie_entities(documents, output)
 
     print("\nFinal Output: Successfully computed")
