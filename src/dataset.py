@@ -20,5 +20,8 @@ class LayoutLMDataset(Dataset):
         if 'labels' in item:
             output['labels'] = item['labels']
 
+        if 'token_weights' in item:
+            output['token_weights'] = item['token_weights']
+
         return output
         

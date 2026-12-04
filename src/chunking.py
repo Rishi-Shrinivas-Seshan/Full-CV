@@ -1,7 +1,15 @@
 import torch
 
 # function to split the data as per model requirements
-def split_data_into_chunks(full_dataset, chunk_size=512):
+def split_data_into_chunks(
+    full_dataset,
+    chunk_size=512,
+    total_label_id=None,
+    total_weight=2.0
+):
+    
+
+
     new_dataset = []
 
     for item in full_dataset:
@@ -10,6 +18,14 @@ def split_data_into_chunks(full_dataset, chunk_size=512):
         attention_mask = item['attention_mask']
         labels = item['labels'] if 'labels' in item else None
         id_value = item['id']  # Keep the ID the same
+
+        token_weights = None
+
+        if labels is not None:
+            token_weights = torch.ones(len(labels), dtype=torch.float)
+
+            if total_label_id is not None:
+                token_weights[labels == total_label_id] = total_weight
 
         total_len =len(input_ids)
 
@@ -23,6 +39,9 @@ def split_data_into_chunks(full_dataset, chunk_size=512):
             if labels is not None:
                 chunk_labels = labels[i:i+chunk_size]
 
+            if token_weights is not None:
+                chunk_token_weights = token_weights[i:i+chunk_size]
+
             # Padding
             pad_len = chunk_size - len(chunk_input_ids)
 
@@ -34,6 +53,12 @@ def split_data_into_chunks(full_dataset, chunk_size=512):
                 if labels is not None:
                     chunk_labels = torch.cat([chunk_labels, torch.full((pad_len,), -100, dtype=torch.long)])
 
+                if token_weights is not None:
+                    chunk_token_weights = torch.cat([
+                        chunk_token_weights,
+                        torch.zeros(pad_len, dtype=torch.float)
+                    ])
+
             new_item = {
                 'id': id_value,
                 'chunk_idx': chunk_idx,
@@ -43,6 +68,9 @@ def split_data_into_chunks(full_dataset, chunk_size=512):
             }
             if labels is not None:
                 new_item['labels'] = chunk_labels
+
+            if token_weights is not None:
+                new_item['token_weights'] = chunk_token_weights
 
             new_dataset.append(new_item)
 

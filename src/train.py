@@ -11,6 +11,8 @@ from transformers import DataCollatorForTokenClassification
 from functools import partial
 from metrics import compute_metrics
 from configs.sroie_config import entity_labels, label2id, id2label
+import torch
+import torch.nn.functional as F
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -54,9 +56,22 @@ train_data, val_data = train_test_split(
 
 chunk_size = 512
 
-train_data_split = split_data_into_chunks(train_data, chunk_size=chunk_size)
+TOTAL_LABEL_ID = label2id["total"]
+TOTAL_LOSS_WEIGHT = 2.0
 
-val_data_split = split_data_into_chunks(val_data, chunk_size=chunk_size)
+train_data_split = split_data_into_chunks(
+    train_data,
+    chunk_size=chunk_size,
+    total_label_id=TOTAL_LABEL_ID,
+    total_weight=TOTAL_LOSS_WEIGHT
+)
+
+val_data_split = split_data_into_chunks(
+    val_data,
+    chunk_size=chunk_size,
+    total_label_id=TOTAL_LABEL_ID,
+    total_weight=TOTAL_LOSS_WEIGHT
+)
 
 train_dataset = LayoutLMDataset(train_data_split)
 val_dataset = LayoutLMDataset(val_data_split)
@@ -73,7 +88,19 @@ model = LayoutLMForTokenClassification.from_pretrained(
 print("Model loaded")
 
 # Data collator ensures correct formatting for token classification tasks
-data_collator = DataCollatorForTokenClassification(tokenizer=tokenizer, padding=True) # data collator to handle padding
+base_data_collator = DataCollatorForTokenClassification(
+    tokenizer=tokenizer,
+    padding=True
+)
+
+def weighted_data_collator(features):
+    token_weights = [feature.pop("token_weights") for feature in features]
+
+    batch = base_data_collator(features)
+
+    batch["token_weights"] = torch.stack(token_weights)
+
+    return batch
 
 compute_metrics_fn = partial(compute_metrics, entity_labels=entity_labels)
 
@@ -85,16 +112,60 @@ training_args = TrainingArguments(
     eval_strategy="epoch",  # Evaluate after every epoch
     save_strategy="epoch",  # Save model after every epoch
     load_best_model_at_end=True,
+    remove_unused_columns=False,
     logging_dir="./logs",
     report_to=["tensorboard"]          # Report to TensorBoard
 )
 
-trainer = Trainer(
+class WeightedTotalTrainer(Trainer):
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # We calculate and normalize the weighted loss ourselves.
+        self.model_accepts_loss_kwargs = False
+
+    def compute_loss(
+        self,
+        model,
+        inputs,
+        return_outputs=False,
+        num_items_in_batch=None
+    ):
+        token_weights = inputs.pop("token_weights")
+        labels = inputs["labels"]
+
+        outputs = model(**inputs)
+
+        logits = outputs.logits
+
+        per_token_loss = F.cross_entropy(
+            logits.view(-1, logits.size(-1)),
+            labels.view(-1),
+            reduction="none",
+            ignore_index=-100
+        )
+
+        valid_mask = labels.view(-1) != -100
+        weights = token_weights.view(-1)
+
+        if not model.training:
+            weights = torch.ones_like(weights)
+
+        weighted_loss = per_token_loss * weights
+
+        loss = weighted_loss.sum() / (
+            weights * valid_mask
+        ).sum().clamp_min(1.0)
+
+        return (loss, outputs) if return_outputs else loss
+
+trainer = WeightedTotalTrainer(
     model=model,
     args=training_args,
     train_dataset=train_dataset,
     eval_dataset=val_dataset,
-    data_collator=data_collator,
+    data_collator=weighted_data_collator,
     compute_metrics=compute_metrics_fn,
     callbacks=[EarlyStoppingCallback(early_stopping_patience=3)]
 )
